@@ -7,7 +7,14 @@ class SocGauge(QtWidgets.QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._value = 0.0
-        self.setMinimumHeight(160)
+        self.setMinimumSize(200, 200)
+        self.setSizePolicy(QtWidgets.QSizePolicy.Fixed, QtWidgets.QSizePolicy.Fixed)
+
+    def sizeHint(self):
+        return QtCore.QSize(200, 200)
+
+    def minimumSizeHint(self):
+        return QtCore.QSize(200, 200)
 
     def set_value(self, value: float):
         value = max(0.0, min(100.0, float(value)))
@@ -64,7 +71,7 @@ class BatteryCard(QtWidgets.QFrame):
     def __init__(self, batt_name: str, parent=None):
         super().__init__(parent)
         self.setObjectName("Card")
-        self.setMinimumWidth(420)
+        self.setMinimumWidth(460)
         self._batt_name = batt_name
 
         self.batt_name_label = QtWidgets.QLabel(batt_name)
@@ -82,42 +89,66 @@ class BatteryCard(QtWidgets.QFrame):
 
         self.gauge = SocGauge()
 
-        chips = QtWidgets.QHBoxLayout()
-        self.volt_chip = QtWidgets.QLabel("0.00 V")
-        self.volt_chip.setObjectName("Chip")
-        self.amp_chip = QtWidgets.QLabel("0.00 A")
-        self.amp_chip.setObjectName("Chip")
-        chips.addWidget(self.volt_chip)
-        chips.addWidget(self.amp_chip)
-        chips.addStretch(1)
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.setSpacing(14)
+        layout.addLayout(header)
+        layout.addWidget(self.model_label)
+        layout.addWidget(self.gauge, 0, QtCore.Qt.AlignHCenter)
 
-        grid = QtWidgets.QGridLayout()
+        metrics = QtWidgets.QHBoxLayout()
+        metrics.setSpacing(12)
+        self.volt_value = QtWidgets.QLabel("0.00 V")
+        self.current_value = QtWidgets.QLabel("0.00 A")
+        volt_box = self._metric_box(self.volt_value, "Voltage")
+        current_box = self._metric_box(self.current_value, "Current")
+        metrics.addWidget(volt_box, 1)
+        metrics.addWidget(current_box, 1)
+        layout.addLayout(metrics)
+
+        details = QtWidgets.QVBoxLayout()
+        details.setSpacing(0)
         self.power_label = QtWidgets.QLabel("0.00 W")
         self.status_value = QtWidgets.QLabel("--")
         self.capacity_label = QtWidgets.QLabel("--")
         self.eta_label = QtWidgets.QLabel("--")
         self.temp_label = QtWidgets.QLabel("--")
         self.cells_label = QtWidgets.QLabel("--")
+        self.cells_label.setWordWrap(True)
+        details.addWidget(self._detail_row("Net Power", self.power_label))
+        details.addWidget(self._detail_row("Battery Status", self.status_value))
+        details.addWidget(self._detail_row("Remaining Capacity", self.capacity_label))
+        details.addWidget(self._detail_row("Remaining Time", self.eta_label))
+        details.addWidget(self._detail_row("Temperature", self.temp_label))
+        details.addWidget(self._detail_row("Cells", self.cells_label))
+        layout.addLayout(details)
 
-        grid.addWidget(QtWidgets.QLabel("Net Power"), 0, 0)
-        grid.addWidget(self.power_label, 0, 1)
-        grid.addWidget(QtWidgets.QLabel("Battery Status"), 1, 0)
-        grid.addWidget(self.status_value, 1, 1)
-        grid.addWidget(QtWidgets.QLabel("Remaining Capacity"), 2, 0)
-        grid.addWidget(self.capacity_label, 2, 1)
-        grid.addWidget(QtWidgets.QLabel("Remaining Time"), 3, 0)
-        grid.addWidget(self.eta_label, 3, 1)
-        grid.addWidget(QtWidgets.QLabel("Temperature"), 4, 0)
-        grid.addWidget(self.temp_label, 4, 1)
-        grid.addWidget(QtWidgets.QLabel("Cells"), 5, 0)
-        grid.addWidget(self.cells_label, 5, 1)
+    def _metric_box(self, value_label: QtWidgets.QLabel, label_text: str) -> QtWidgets.QFrame:
+        box = QtWidgets.QFrame()
+        box.setObjectName("MetricBox")
+        layout = QtWidgets.QVBoxLayout(box)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(2)
+        value_label.setObjectName("MetricValue")
+        label = QtWidgets.QLabel(label_text)
+        label.setObjectName("MetricLabel")
+        layout.addWidget(value_label)
+        layout.addWidget(label)
+        return box
 
-        layout = QtWidgets.QVBoxLayout(self)
-        layout.addLayout(header)
-        layout.addWidget(self.model_label)
-        layout.addWidget(self.gauge)
-        layout.addLayout(chips)
-        layout.addLayout(grid)
+    def _detail_row(self, label_text: str, value_label: QtWidgets.QLabel) -> QtWidgets.QFrame:
+        row = QtWidgets.QFrame()
+        row.setObjectName("DetailRow")
+        layout = QtWidgets.QHBoxLayout(row)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(12)
+        label = QtWidgets.QLabel(label_text)
+        label.setObjectName("DetailLabel")
+        value_label.setObjectName("DetailValue")
+        value_label.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
+        layout.addWidget(label, 0)
+        layout.addStretch(1)
+        layout.addWidget(value_label, 1)
+        return row
 
     def mousePressEvent(self, event):
         if event.button() == QtCore.Qt.LeftButton:
@@ -143,9 +174,9 @@ class BatteryCard(QtWidgets.QFrame):
         if "soc" in data:
             self.gauge.set_value(data["soc"])
         if "pack_v" in data:
-            self.volt_chip.setText(f"{data['pack_v']:.2f} V")
+            self.volt_value.setText(f"{data['pack_v']:.2f} V")
         if "pack_a" in data:
-            self.amp_chip.setText(f"{data['pack_a']:.2f} A")
+            self.current_value.setText(f"{data['pack_a']:.2f} A")
         if "power_w" in data:
             self.power_label.setText(f"{data['power_w']:.2f} W")
         if "status" in data:

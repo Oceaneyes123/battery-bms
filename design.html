@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BMS Dashboard</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #1a1d29 0%, #2d1b3d 100%);
+            color: #e0e0e0;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+            padding: 0 10px;
+        }
+
+        .title {
+            font-size: 32px;
+            font-weight: 700;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .header-controls {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+        }
+
+        .tracking-info {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-size: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .settings-btn {
+            background: rgba(102, 126, 234, 0.2);
+            border: 1px solid rgba(102, 126, 234, 0.4);
+            color: #667eea;
+            padding: 10px 24px;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.3s ease;
+        }
+
+        .settings-btn:hover {
+            background: rgba(102, 126, 234, 0.3);
+            transform: translateY(-2px);
+        }
+
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(500px, 1fr));
+            gap: 30px;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .battery-card {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(10px);
+            border-radius: 24px;
+            padding: 30px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .battery-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
+        }
+
+        .battery-card:hover {
+            transform: translateY(-5px);
+            border-color: rgba(102, 126, 234, 0.3);
+            box-shadow: 0 20px 40px rgba(102, 126, 234, 0.1);
+        }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        .battery-id {
+            font-size: 24px;
+            font-weight: 700;
+            color: #fff;
+        }
+
+        .status-badge {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            color: white;
+            padding: 6px 16px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
+        }
+
+        .model-info {
+            color: #9ca3af;
+            font-size: 13px;
+            margin-bottom: 30px;
+            font-weight: 500;
+        }
+
+        .gauge-container {
+            display: flex;
+            justify-content: center;
+            margin: 40px 0;
+            position: relative;
+        }
+
+        .gauge {
+            position: relative;
+            width: 200px;
+            height: 200px;
+        }
+
+        .gauge svg {
+            transform: rotate(-90deg);
+        }
+
+        .gauge-bg {
+            fill: none;
+            stroke: rgba(255, 255, 255, 0.05);
+            stroke-width: 16;
+        }
+
+        .gauge-progress {
+            fill: none;
+            stroke: url(#gradient);
+            stroke-width: 16;
+            stroke-linecap: round;
+            transition: stroke-dashoffset 1s ease;
+        }
+
+        .gauge-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 48px;
+            font-weight: 800;
+            color: #fff;
+            text-shadow: 0 2px 10px rgba(102, 126, 234, 0.5);
+        }
+
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+            margin-bottom: 25px;
+        }
+
+        .metric-box {
+            background: rgba(255, 255, 255, 0.04);
+            padding: 16px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            transition: all 0.3s ease;
+        }
+
+        .metric-box:hover {
+            background: rgba(255, 255, 255, 0.06);
+            border-color: rgba(102, 126, 234, 0.3);
+        }
+
+        .metric-value {
+            font-size: 24px;
+            font-weight: 700;
+            color: #fff;
+            margin-bottom: 4px;
+        }
+
+        .metric-label {
+            font-size: 11px;
+            color: #9ca3af;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            font-weight: 600;
+        }
+
+        .details-list {
+            background: rgba(255, 255, 255, 0.02);
+            border-radius: 12px;
+            padding: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        .detail-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 12px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .detail-row:last-child {
+            border-bottom: none;
+        }
+
+        .detail-label {
+            color: #9ca3af;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .detail-value {
+            color: #fff;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .cells-value {
+            font-size: 12px;
+            font-family: 'Courier New', monospace;
+        }
+
+        @media (max-width: 1100px) {
+            .dashboard-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 600px) {
+            .header {
+                flex-direction: column;
+                gap: 15px;
+                align-items: flex-start;
+            }
+
+            .title {
+                font-size: 24px;
+            }
+
+            .metrics-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* Modal Styles */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(8px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+
+        .modal-overlay.active {
+            display: flex;
+        }
+
+        .modal {
+            background: linear-gradient(135deg, rgba(40, 44, 60, 0.98) 0%, rgba(45, 27, 61, 0.98) 100%);
+            border-radius: 24px;
+            width: 100%;
+            max-width: 900px;
+            max-height: 90vh;
+            overflow: hidden;
+            border: 1px solid rgba(102, 126, 234, 0.3);
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+            animation: modalSlideIn 0.3s ease;
+        }
+
+        @keyframes modalSlideIn {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .modal-header {
+            padding: 24px 30px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        .modal-title {
+            font-size: 24px;
+            font-weight: 700;
+            color: #fff;
+        }
+
+        .close-btn {
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #9ca3af;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            transition: all 0.2s ease;
+        }
+
+        .close-btn:hover {
+            background: rgba(239, 68, 68, 0.2);
+            border-color: rgba(239, 68, 68, 0.4);
+            color: #ef4444;
+        }
+
+        .modal-tabs {
+            display: flex;
+            gap: 8px;
+            padding: 20px 30px 0;
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        .tab-btn {
+            padding: 10px 20px;
+            background: transparent;
+            border: none;
+            color: #9ca3af;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            border-radius: 8px 8px 0 0;
+            transition: all 0.2s ease;
+            position: relative;
+        }
+
+        .tab-btn:hover {
+            color: #e0e0e0;
+            background: rgba(255, 255, 255, 0.03);
+        }
+
+        .tab-btn.active {
+            color: #667eea;
+            background: rgba(102, 126, 234, 0.1);
+        }
+
+        .tab-btn.active::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+        }
+
+        .modal-content {
+            padding: 30px;
+            max-height: calc(90vh - 200px);
+            overflow-y: auto;
+        }
+
+        .modal-content::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .modal-content::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        .modal-content::-webkit-scrollbar-thumb {
+            background: rgba(102, 126, 234, 0.3);
+            border-radius: 4px;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .sensor-section {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 16px;
+            padding: 24px;
+            margin-bottom: 20px;
+        }
+
+        .section-title {
+            font-size: 16px;
+            font-weight: 700;
+            color: #fff;
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .sensor-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 12px;
+        }
+
+        .sensor-item {
+            background: rgba(255, 255, 255, 0.04);
+            padding: 16px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        .sensor-label {
+            font-size: 12px;
+            color: #9ca3af;
+            margin-bottom: 6px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .sensor-value {
+            font-size: 20px;
+            font-weight: 700;
+            color: #fff;
+        }
+
+        .threshold-row {
+            display: grid;
+            grid-template-columns: 180px 80px 1fr;
+            gap: 16px;
+            align-items: center;
+            padding: 16px;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 12px;
+            margin-bottom: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        .threshold-label {
+            font-size: 14px;
+            font-weight: 600;
+            color: #e0e0e0;
+        }
+
+        .checkbox-wrapper {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .custom-checkbox {
+            width: 20px;
+            height: 20px;
+            border: 2px solid rgba(102, 126, 234, 0.4);
+            border-radius: 6px;
+            background: transparent;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            appearance: none;
+            position: relative;
+        }
+
+        .custom-checkbox:checked {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            border-color: #667eea;
+        }
+
+        .custom-checkbox:checked::after {
+            content: '✓';
+            position: absolute;
+            color: white;
+            font-size: 14px;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+        }
+
+        .threshold-input {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            padding: 10px 16px;
+            color: #fff;
+            font-size: 14px;
+            font-weight: 600;
+            width: 100%;
+            transition: all 0.2s ease;
+        }
+
+        .threshold-input:focus {
+            outline: none;
+            border-color: rgba(102, 126, 234, 0.5);
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .apply-all-checkbox {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 16px;
+            background: rgba(102, 126, 234, 0.08);
+            border-radius: 12px;
+            margin: 20px 0;
+            border: 1px solid rgba(102, 126, 234, 0.2);
+        }
+
+        .apply-all-checkbox label {
+            font-size: 14px;
+            font-weight: 600;
+            color: #e0e0e0;
+            cursor: pointer;
+        }
+
+        .apply-btn {
+            width: 100%;
+            padding: 14px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+            border-radius: 12px;
+            color: white;
+            font-size: 15px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .apply-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.4);
+        }
+
+        .history-placeholder {
+            text-align: center;
+            padding: 60px 20px;
+            color: #9ca3af;
+        }
+
+        .history-placeholder::before {
+            content: '📊';
+            display: block;
+            font-size: 48px;
+            margin-bottom: 16px;
+        }
+
+        .cell-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+            gap: 12px;
+        }
+
+        .cell-item {
+            background: rgba(16, 185, 129, 0.05);
+            border: 1px solid rgba(16, 185, 129, 0.2);
+            padding: 16px;
+            border-radius: 12px;
+            text-align: center;
+        }
+
+        .cell-number {
+            font-size: 11px;
+            color: #10b981;
+            font-weight: 700;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .cell-voltage {
+            font-size: 20px;
+            font-weight: 700;
+            color: #fff;
+        }
+    </style>
+</head>
+<body>
+    <!-- Modal -->
+    <div class="modal-overlay" id="modalOverlay">
+        <div class="modal">
+            <div class="modal-header">
+                <div class="modal-title" id="modalTitle">BATT_0E58 Details</div>
+                <button class="close-btn" onclick="closeModal()">×</button>
+            </div>
+            
+            <div class="modal-tabs">
+                <button class="tab-btn active" onclick="switchTab('history')">History</button>
+                <button class="tab-btn" onclick="switchTab('cells')">Cells</button>
+                <button class="tab-btn" onclick="switchTab('alerts')">Alerts</button>
+            </div>
+
+            <div class="modal-content">
+                <!-- History Tab -->
+                <div class="tab-content active" id="history-tab">
+                    <div class="history-placeholder">
+                        <p style="font-size: 18px; font-weight: 600; margin-bottom: 8px;">Historical Data</p>
+                        <p style="font-size: 14px;">Charts and graphs showing battery performance over time would appear here</p>
+                    </div>
+                </div>
+
+                <!-- Cells Tab -->
+                <div class="tab-content" id="cells-tab">
+                    <div class="sensor-section">
+                        <div class="section-title">
+                            🔋 Temperature Sensors
+                        </div>
+                        <div class="sensor-grid">
+                            <div class="sensor-item">
+                                <div class="sensor-label">Sensor 1</div>
+                                <div class="sensor-value">29.0°C</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="sensor-section">
+                        <div class="section-title">
+                            ⚡ Cell Voltages
+                        </div>
+                        <div class="cell-grid">
+                            <div class="cell-item">
+                                <div class="cell-number">Cell 1</div>
+                                <div class="cell-voltage">3.317V</div>
+                            </div>
+                            <div class="cell-item">
+                                <div class="cell-number">Cell 2</div>
+                                <div class="cell-voltage">3.316V</div>
+                            </div>
+                            <div class="cell-item">
+                                <div class="cell-number">Cell 3</div>
+                                <div class="cell-voltage">3.316V</div>
+                            </div>
+                            <div class="cell-item">
+                                <div class="cell-number">Cell 4</div>
+                                <div class="cell-voltage">3.316V</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Alerts Tab -->
+                <div class="tab-content" id="alerts-tab">
+                    <div class="sensor-section">
+                        <div class="section-title">
+                            ⚠️ Alert Thresholds
+                        </div>
+
+                        <div class="threshold-row">
+                            <div class="threshold-label">Max Temp</div>
+                            <div class="checkbox-wrapper">
+                                <input type="checkbox" class="custom-checkbox" id="maxTemp">
+                                <label for="maxTemp" style="font-size: 12px; color: #9ca3af;">Enable</label>
+                            </div>
+                            <input type="number" class="threshold-input" value="60.00" step="0.01" placeholder="60.00 °C">
+                        </div>
+
+                        <div class="threshold-row">
+                            <div class="threshold-label">Min SOC</div>
+                            <div class="checkbox-wrapper">
+                                <input type="checkbox" class="custom-checkbox" id="minSOC">
+                                <label for="minSOC" style="font-size: 12px; color: #9ca3af;">Enable</label>
+                            </div>
+                            <input type="number" class="threshold-input" value="20.00" step="0.01" placeholder="20.00 %">
+                        </div>
+
+                        <div class="threshold-row">
+                            <div class="threshold-label">Min Voltage</div>
+                            <div class="checkbox-wrapper">
+                                <input type="checkbox" class="custom-checkbox" id="minVoltage" checked>
+                                <label for="minVoltage" style="font-size: 12px; color: #9ca3af;">Enable</label>
+                            </div>
+                            <input type="number" class="threshold-input" value="13.24" step="0.01" placeholder="13.24 V">
+                        </div>
+
+                        <div class="threshold-row">
+                            <div class="threshold-label">Max Voltage</div>
+                            <div class="checkbox-wrapper">
+                                <input type="checkbox" class="custom-checkbox" id="maxVoltage">
+                                <label for="maxVoltage" style="font-size: 12px; color: #9ca3af;">Enable</label>
+                            </div>
+                            <input type="number" class="threshold-input" value="14.60" step="0.01" placeholder="14.60 V">
+                        </div>
+
+                        <div class="apply-all-checkbox">
+                            <input type="checkbox" class="custom-checkbox" id="applyAll" checked>
+                            <label for="applyAll">Apply to all batteries (parallel)</label>
+                        </div>
+
+                        <button class="apply-btn">Apply Thresholds</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="header">
+        <h1 class="title">Battery Monitor</h1>
+        <div class="header-controls">
+            <div class="tracking-info">Tracking 2 battery(s)</div>
+            <button class="settings-btn">Settings</button>
+        </div>
+    </div>
+
+    <div class="dashboard-grid">
+        <!-- Battery 1 -->
+        <div class="battery-card" onclick="openModal('BATT_0E58')">
+            <div class="card-header">
+                <div class="battery-id">BATT_0E58</div>
+                <div class="status-badge">Connected</div>
+            </div>
+            <div class="model-info">Model: DP04S007L4S100A</div>
+
+            <div class="gauge-container">
+                <div class="gauge">
+                    <svg width="200" height="200">
+                        <defs>
+                            <linearGradient id="gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" style="stop-color:#f093fb;stop-opacity:1" />
+                                <stop offset="50%" style="stop-color:#667eea;stop-opacity:1" />
+                                <stop offset="100%" style="stop-color:#10b981;stop-opacity:1" />
+                            </linearGradient>
+                        </defs>
+                        <circle class="gauge-bg" cx="100" cy="100" r="84"></circle>
+                        <circle class="gauge-progress" cx="100" cy="100" r="84" 
+                                stroke-dasharray="527.79" 
+                                stroke-dashoffset="21.11"></circle>
+                    </svg>
+                    <div class="gauge-text">96%</div>
+                </div>
+            </div>
+
+            <div class="metrics-grid">
+                <div class="metric-box">
+                    <div class="metric-value">13.26 V</div>
+                    <div class="metric-label">Voltage</div>
+                </div>
+                <div class="metric-box">
+                    <div class="metric-value">-2.90 A</div>
+                    <div class="metric-label">Current</div>
+                </div>
+            </div>
+
+            <div class="details-list">
+                <div class="detail-row">
+                    <span class="detail-label">Net Power</span>
+                    <span class="detail-value">-38.45 W</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Battery Status</span>
+                    <span class="detail-value">In Use</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Remaining Capacity</span>
+                    <span class="detail-value">95.69 Ah</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Remaining Time</span>
+                    <span class="detail-value">1d 9h 0m</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Temperature</span>
+                    <span class="detail-value">29.0°C</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Cells</span>
+                    <span class="detail-value cells-value">C1:3.317V | C2:3.316V | C3:3.316V | C4:3.316V</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Battery 2 -->
+        <div class="battery-card" onclick="openModal('BATT_1B54')">
+            <div class="card-header">
+                <div class="battery-id">BATT_1B54</div>
+                <div class="status-badge">Connected</div>
+            </div>
+            <div class="model-info">Model: DP04S007L4S100A</div>
+
+            <div class="gauge-container">
+                <div class="gauge">
+                    <svg width="200" height="200">
+                        <circle class="gauge-bg" cx="100" cy="100" r="84"></circle>
+                        <circle class="gauge-progress" cx="100" cy="100" r="84" 
+                                stroke-dasharray="527.79" 
+                                stroke-dashoffset="21.11"></circle>
+                    </svg>
+                    <div class="gauge-text">96%</div>
+                </div>
+            </div>
+
+            <div class="metrics-grid">
+                <div class="metric-box">
+                    <div class="metric-value">13.26 V</div>
+                    <div class="metric-label">Voltage</div>
+                </div>
+                <div class="metric-box">
+                    <div class="metric-value">-2.21 A</div>
+                    <div class="metric-label">Current</div>
+                </div>
+            </div>
+
+            <div class="details-list">
+                <div class="detail-row">
+                    <span class="detail-label">Net Power</span>
+                    <span class="detail-value">-29.30 W</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Battery Status</span>
+                    <span class="detail-value">In Use</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Remaining Capacity</span>
+                    <span class="detail-value">96.14 Ah</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Remaining Time</span>
+                    <span class="detail-value">1d 19h 30m</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Temperature</span>
+                    <span class="detail-value">28.9°C</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Cells</span>
+                    <span class="detail-value cells-value">C1:3.315V | C2:3.315V | C3:3.315V | C4:3.316V</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function openModal(batteryId) {
+            document.getElementById('modalTitle').textContent = batteryId + ' Details';
+            document.getElementById('modalOverlay').classList.add('active');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeModal() {
+            document.getElementById('modalOverlay').classList.remove('active');
+            document.body.style.overflow = 'auto';
+        }
+
+        function switchTab(tabName) {
+            // Remove active class from all tabs and content
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+            
+            // Add active class to selected tab and content
+            event.target.classList.add('active');
+            document.getElementById(tabName + '-tab').classList.add('active');
+        }
+
+        // Close modal when clicking overlay
+        document.getElementById('modalOverlay').addEventListener('click', function(e) {
+            if (e.target === this) {
+                closeModal();
+            }
+        });
+
+        // Close modal with Escape key
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
+                closeModal();
+            }
+        });
+    </script>
+</body>
+</html>

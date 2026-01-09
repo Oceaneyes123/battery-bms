@@ -1,7 +1,7 @@
 import time
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 
-from PySide6 import QtGui, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 
 from app_settings import Settings, BatteryThresholds
 from history import BatteryHistory
@@ -22,10 +22,12 @@ class MainWindow(QtWidgets.QMainWindow):
         self.card_map: Dict[str, BatteryCard] = {}
         self.histories: Dict[str, BatteryHistory] = {}
         self.thresholds: Dict[str, BatteryThresholds] = {}
+        self.global_thresholds: Optional[BatteryThresholds] = None
         self.last_alerts: Dict[str, Dict[str, float]] = {}
         self.detail_dialogs: Dict[str, BatteryDetailDialog] = {}
         self.worker = None
         self.tray = None
+        self._status_flash_token = 0
 
         central = QtWidgets.QWidget()
         self.setCentralWidget(central)
@@ -38,19 +40,27 @@ class MainWindow(QtWidgets.QMainWindow):
         title.setObjectName("Title")
         self.status_bar = QtWidgets.QLabel("Ready")
         self.status_bar.setObjectName("Status")
+        self.refresh_btn = QtWidgets.QToolButton()
+        self.refresh_btn.setIcon(self.style().standardIcon(QtWidgets.QStyle.SP_BrowserReload))
+        self.refresh_btn.setToolTip("Rescan batteries")
+        self.refresh_btn.clicked.connect(self.refresh_batteries)
+        self.refresh_btn.setVisible(False)
         settings_btn = QtWidgets.QPushButton("Settings")
         settings_btn.clicked.connect(self.open_settings)
         header.addWidget(title)
         header.addStretch(1)
+        header.addWidget(self.refresh_btn)
         header.addWidget(settings_btn)
         header.addWidget(self.status_bar)
 
         self.scroll = QtWidgets.QScrollArea()
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
+        self.scroll.setAlignment(QtCore.Qt.AlignHCenter | QtCore.Qt.AlignTop)
         self.card_container = QtWidgets.QWidget()
+        self.card_container.setMaximumWidth(1400)
         self.card_layout = QtWidgets.QGridLayout(self.card_container)
-        self.card_layout.setSpacing(18)
+        self.card_layout.setSpacing(24)
         self.card_layout.setContentsMargins(0, 0, 0, 0)
         self.scroll.setWidget(self.card_container)
 
@@ -71,44 +81,83 @@ class MainWindow(QtWidgets.QMainWindow):
             QMainWindow {
                 background: #222222;
             }
+            QDialog {
+                background: #222222;
+            }
             QLabel {
                 color: #f3f3f3;
             }
             QLabel#Title {
                 color: #ffffff;
-                font-size: 26px;
+                font-size: 30px;
+                font-weight: 800;
+            }
+            QLabel#DialogTitle {
+                color: #ffffff;
+                font-size: 20px;
+                font-weight: 800;
+            }
+            QLabel#DialogSubtitle {
+                color: #9fa6b2;
+                font-size: 12px;
                 font-weight: 600;
             }
             QLabel#Status {
                 color: #ffffff;
-                padding: 6px 12px;
-                background: #2a2a2a;
-                border-radius: 12px;
+                padding: 8px 16px;
+                background: rgba(255, 255, 255, 0.05);
+                border-radius: 18px;
+                border: 1px solid rgba(255, 255, 255, 0.10);
             }
             QPushButton {
-                background: #2f2f2f;
+                background: rgba(255, 255, 255, 0.06);
                 color: #ffffff;
-                padding: 6px 12px;
-                border-radius: 10px;
-                border: 1px solid #3d3d3d;
+                padding: 8px 18px;
+                border-radius: 18px;
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                font-weight: 600;
             }
             QPushButton:hover {
-                background: #3a3a3a;
+                background: rgba(255, 255, 255, 0.10);
+            }
+            QToolButton {
+                background: rgba(255, 255, 255, 0.06);
+                color: #ffffff;
+                padding: 6px 8px;
+                border-radius: 18px;
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                min-width: 36px;
+                min-height: 36px;
+            }
+            QToolButton:hover {
+                background: rgba(255, 255, 255, 0.10);
             }
             QFrame#Card {
-                background: #2b2b2b;
-                border-radius: 18px;
-                border: 1px solid #3a3a3a;
-                padding: 14px;
+                background: rgba(255, 255, 255, 0.03);
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                border-top: 3px solid rgba(255, 255, 255, 0.14);
+                border-radius: 24px;
+                padding: 22px;
+            }
+            QFrame#Card:hover {
+                background: rgba(255, 255, 255, 0.05);
+                border: 1px solid rgba(255, 255, 255, 0.16);
+                border-top: 3px solid rgba(255, 255, 255, 0.22);
             }
             QLabel#CardTitle {
                 color: #ffffff;
-                font-size: 18px;
-                font-weight: 600;
+                font-size: 20px;
+                font-weight: 700;
             }
             QLabel#Subtle {
                 color: #c7c7c7;
                 margin-bottom: 4px;
+            }
+            QLabel#DetailHeader {
+                color: #ffffff;
+                font-size: 14px;
+                font-weight: 700;
+                padding: 2px 0;
             }
             QLabel#Chip {
                 background: #333333;
@@ -132,6 +181,41 @@ class MainWindow(QtWidgets.QMainWindow):
                 background: #1f3b2b;
                 color: #b9f2d2;
             }
+            QFrame#MetricBox {
+                background: rgba(255, 255, 255, 0.04);
+                border: 1px solid rgba(255, 255, 255, 0.10);
+                border-radius: 18px;
+                padding: 10px 14px;
+            }
+            QFrame#Panel {
+                background: rgba(255, 255, 255, 0.03);
+                border: 1px solid rgba(255, 255, 255, 0.10);
+                border-radius: 18px;
+                padding: 16px;
+            }
+            QLabel#MetricValue {
+                color: #ffffff;
+                font-size: 18px;
+                font-weight: 800;
+            }
+            QLabel#MetricLabel {
+                color: #9fa6b2;
+                font-size: 12px;
+                font-weight: 600;
+            }
+            QFrame#DetailRow {
+                border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+                padding: 8px 0;
+            }
+            QLabel#DetailLabel {
+                color: #9fa6b2;
+                font-size: 12px;
+                font-weight: 600;
+            }
+            QLabel#DetailValue {
+                color: #ffffff;
+                font-weight: 600;
+            }
             QScrollArea {
                 background: transparent;
             }
@@ -145,14 +229,63 @@ class MainWindow(QtWidgets.QMainWindow):
                 min-height: 40px;
             }
             QLineEdit, QSpinBox, QDoubleSpinBox, QListWidget, QTabWidget::pane, QGroupBox {
-                background: #2b2b2b;
+                background: rgba(255, 255, 255, 0.03);
                 color: #ffffff;
-                border: 1px solid #3a3a3a;
-                border-radius: 8px;
+                border: 1px solid rgba(255, 255, 255, 0.10);
+                border-radius: 14px;
+            }
+            QLineEdit {
+                padding: 10px 12px;
+            }
+            QAbstractSpinBox {
+                padding: 10px 12px;
+                padding-right: 44px;
+            }
+            QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {
+                subcontrol-origin: border;
+                width: 32px;
+                background: rgba(255, 255, 255, 0.04);
+                border-left: 1px solid rgba(255, 255, 255, 0.08);
+            }
+            QAbstractSpinBox::up-button {
+                subcontrol-position: top right;
+                border-top-right-radius: 14px;
+            }
+            QAbstractSpinBox::down-button {
+                subcontrol-position: bottom right;
+                border-bottom-right-radius: 14px;
+            }
+            QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover {
+                background: rgba(255, 255, 255, 0.08);
+            }
+            QAbstractSpinBox::up-button:pressed, QAbstractSpinBox::down-button:pressed {
+                background: rgba(255, 255, 255, 0.12);
+            }
+            QAbstractSpinBox::up-arrow {
+                width: 0px;
+                height: 0px;
+                border-left: 5px solid transparent;
+                border-right: 5px solid transparent;
+                border-bottom: 7px solid rgba(245, 245, 245, 0.9);
+            }
+            QAbstractSpinBox::down-arrow {
+                width: 0px;
+                height: 0px;
+                border-left: 5px solid transparent;
+                border-right: 5px solid transparent;
+                border-top: 7px solid rgba(245, 245, 245, 0.9);
             }
             QGroupBox {
                 margin-top: 12px;
                 padding: 10px;
+            }
+            QGroupBox#ThresholdsGroup {
+                border: none;
+                margin-top: 0px;
+                padding: 0px;
+            }
+            QGroupBox#ThresholdsGroup::title {
+                padding: 0px;
             }
             QGroupBox::title {
                 subcontrol-origin: margin;
@@ -164,14 +297,20 @@ class MainWindow(QtWidgets.QMainWindow):
                 color: #ffffff;
             }
             QTabBar::tab {
-                background: #2b2b2b;
+                background: rgba(255, 255, 255, 0.03);
                 color: #ffffff;
-                padding: 6px 12px;
-                border-top-left-radius: 8px;
-                border-top-right-radius: 8px;
+                padding: 8px 14px;
+                border-radius: 14px;
+                border: 1px solid rgba(255, 255, 255, 0.10);
+                margin-right: 6px;
+                font-weight: 600;
             }
             QTabBar::tab:selected {
-                background: #3a3a3a;
+                background: rgba(255, 255, 255, 0.08);
+                border: 1px solid rgba(255, 255, 255, 0.18);
+            }
+            QDialogButtonBox {
+                background: transparent;
             }
             """
         )
@@ -195,13 +334,33 @@ class MainWindow(QtWidgets.QMainWindow):
             self.cards.append(card)
             self.card_map[batt_name] = card
             self._reflow_cards()
+            self.refresh_btn.setVisible(True)
         card.update_data(data)
         self._update_history(batt_name, data)
         self._update_detail_dialog(batt_name, data)
         self._check_alerts(batt_name, data)
 
     def update_status(self, message: str):
+        self._status_flash_token += 1
         self.status_bar.setText(message)
+        if (
+            message.startswith("Matching devices:")
+            or message.startswith("Tracking ")
+            or message.startswith("No matching batteries found.")
+        ):
+            self.refresh_btn.setVisible(True)
+
+    def flash_status(self, message: str, duration_ms: int = 2500):
+        self._status_flash_token += 1
+        token = self._status_flash_token
+        prev = self.status_bar.text()
+        self.status_bar.setText(message)
+
+        def restore():
+            if token == self._status_flash_token:
+                self.status_bar.setText(prev)
+
+        QtCore.QTimer.singleShot(duration_ms, restore)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -234,8 +393,13 @@ class MainWindow(QtWidgets.QMainWindow):
     def stop_worker(self):
         if self.worker:
             self.worker.stop()
-            self.worker.wait(2000)
+            self.worker.wait(5000)
             self.worker = None
+
+    def refresh_batteries(self):
+        self.flash_status("Refreshing…")
+        self._reset_devices(preserve_thresholds=True)
+        self.start_worker()
 
     def open_settings(self):
         dialog = SettingsDialog(self.settings, self)
@@ -246,15 +410,21 @@ class MainWindow(QtWidgets.QMainWindow):
             self.start_worker()
 
     def _reset_state(self):
+        self._reset_devices(preserve_thresholds=False)
+
+    def _reset_devices(self, preserve_thresholds: bool):
         self.stop_worker()
         self.cards = []
         self.card_map = {}
         self.histories = {}
-        self.thresholds = {}
         self.last_alerts = {}
+        if not preserve_thresholds:
+            self.thresholds = {}
+            self.global_thresholds = None
         for dlg in self.detail_dialogs.values():
             dlg.close()
         self.detail_dialogs = {}
+        self.refresh_btn.setVisible(False)
         self._reflow_cards()
 
     def open_detail(self, batt_name: str):
@@ -264,7 +434,7 @@ class MainWindow(QtWidgets.QMainWindow):
             dialog.thresholds_changed.connect(self._on_thresholds_changed)
             dialog.setStyleSheet(self.styleSheet())
             self.detail_dialogs[batt_name] = dialog
-        thresholds = self.thresholds.get(batt_name, BatteryThresholds())
+        thresholds = self.thresholds.get(batt_name) or self.global_thresholds or BatteryThresholds()
         dialog.load_thresholds(thresholds)
         history = self.histories.get(batt_name)
         if history:
@@ -294,11 +464,22 @@ class MainWindow(QtWidgets.QMainWindow):
         if "temps_c" in data:
             dialog.update_temps(data.get("temps_c") or [])
 
-    def _on_thresholds_changed(self, batt_name: str, thresholds: BatteryThresholds):
-        self.thresholds[batt_name] = thresholds
+    def _on_thresholds_changed(self, batt_name: str, thresholds: BatteryThresholds, apply_to_all: bool):
+        if apply_to_all:
+            self.global_thresholds = thresholds
+            for name in self.card_map.keys():
+                self.thresholds[name] = thresholds
+            self.flash_status("Alert thresholds updated for all batteries.")
+            if self.tray:
+                self.tray.showMessage("Thresholds Updated", "Applied to all batteries.")
+        else:
+            self.thresholds[batt_name] = thresholds
+            self.flash_status(f"Alert thresholds updated for {batt_name}.")
+            if self.tray:
+                self.tray.showMessage("Thresholds Updated", f"Applied to {batt_name}.")
 
     def _check_alerts(self, batt_name: str, data: Dict[str, Any]):
-        thresholds = self.thresholds.get(batt_name)
+        thresholds = self.thresholds.get(batt_name) or self.global_thresholds
         if not thresholds:
             return
         now = time.time()
