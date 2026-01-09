@@ -120,7 +120,7 @@ class BatteryDetailDialog(QtWidgets.QDialog):
 
         self.history_voltage = HistoryChart("Voltage History", "V", QtGui.QColor(62, 189, 126))
         self.history_current = HistoryChart("Current History", "A", QtGui.QColor(236, 76, 94))
-        self.history_soc = HistoryChart("SOC History", "%", QtGui.QColor(255, 201, 71))
+        self.history_soc = HistoryChart("SOC History", "%", QtGui.QColor(230, 230, 230))
         self.history_voltage.setMinimumHeight(240)
         self.history_current.setMinimumHeight(240)
         self.history_soc.setMinimumHeight(260)
@@ -130,6 +130,20 @@ class BatteryDetailDialog(QtWidgets.QDialog):
         self.cells_chart.setBackgroundVisible(False)
         self.cells_series = QtCharts.QBarSeries()
         self.cells_chart.addSeries(self.cells_series)
+        self.cells_series.setLabelsVisible(True)
+        try:
+            self.cells_series.setLabelsPrecision(3)
+        except Exception:
+            pass
+        try:
+            self.cells_series.setLabelsFormat("@value V")
+            self.cells_series.setLabelsPosition(QtCharts.QAbstractBarSeries.LabelsCenter)
+        except Exception:
+            pass
+        try:
+            self.cells_series.setLabelsColor(QtGui.QColor(245, 245, 245))
+        except Exception:
+            pass
         self.cells_axis_x = QtCharts.QBarCategoryAxis()
         self.cells_axis_y = QtCharts.QValueAxis()
         self.cells_axis_y.setTitleText("V")
@@ -146,8 +160,9 @@ class BatteryDetailDialog(QtWidgets.QDialog):
         self.cells_view.setRenderHint(QtGui.QPainter.Antialiasing)
         self.cells_view.setStyleSheet("background: transparent;")
 
-        self.temp_list = QtWidgets.QListWidget()
-        self.temp_list.setMinimumHeight(120)
+        self.temp_summary = QtWidgets.QLabel("--")
+        self.temp_summary.setObjectName("Subtle")
+        self.temp_summary.setWordWrap(True)
 
         self._build_thresholds()
 
@@ -157,7 +172,18 @@ class BatteryDetailDialog(QtWidgets.QDialog):
         history_layout.setSpacing(14)
         history_layout.addWidget(self.history_voltage, 0, 0)
         history_layout.addWidget(self.history_current, 0, 1)
-        history_layout.addWidget(self.history_soc, 1, 0, 1, 2)
+        history_layout.addWidget(self.history_soc, 1, 0)
+
+        temp_group = QtWidgets.QFrame()
+        temp_group.setObjectName("Panel")
+        temp_group_layout = QtWidgets.QVBoxLayout(temp_group)
+        temp_group_layout.setContentsMargins(0, 0, 0, 0)
+        temp_group_layout.setSpacing(10)
+        self.history_temp = HistoryChart("Temperature History", "C", QtGui.QColor(255, 201, 71))
+        self.history_temp.setMinimumHeight(260)
+        temp_group_layout.addWidget(self.history_temp)
+        temp_group_layout.addWidget(self.temp_summary)
+        history_layout.addWidget(temp_group, 1, 1)
 
         cells_tab = QtWidgets.QWidget()
         cells_layout = QtWidgets.QVBoxLayout(cells_tab)
@@ -166,14 +192,6 @@ class BatteryDetailDialog(QtWidgets.QDialog):
 
         temps_tab = QtWidgets.QWidget()
         temps_layout = QtWidgets.QVBoxLayout(temps_tab)
-        sensors_panel = QtWidgets.QFrame()
-        sensors_panel.setObjectName("Panel")
-        sensors_layout = QtWidgets.QVBoxLayout(sensors_panel)
-        sensors_layout.setContentsMargins(0, 0, 0, 0)
-        sensors_layout.setSpacing(10)
-        sensors_layout.addWidget(QtWidgets.QLabel("Temperature Sensors"))
-        sensors_layout.addWidget(self.temp_list)
-
         thresholds_panel = QtWidgets.QFrame()
         thresholds_panel.setObjectName("Panel")
         thresholds_layout = QtWidgets.QVBoxLayout(thresholds_panel)
@@ -182,7 +200,6 @@ class BatteryDetailDialog(QtWidgets.QDialog):
         thresholds_layout.addWidget(self.thresholds_group)
 
         temps_layout.setSpacing(14)
-        temps_layout.addWidget(sensors_panel)
         temps_layout.addWidget(thresholds_panel)
 
         tabs.addTab(history_tab, "History")
@@ -285,26 +302,33 @@ class BatteryDetailDialog(QtWidgets.QDialog):
         self.thresholds_changed.emit(self.batt_name, thresholds, apply_to_all)
         self.accept()
 
-    def update_history(self, points: List[Tuple[float, float, float, float]]):
+    def update_history(self, points: List[Tuple]):
         if not points:
             self.history_voltage.set_points([])
             self.history_current.set_points([])
             self.history_soc.set_points([])
+            self.history_temp.set_points([])
             return
 
         start_ts = points[0][0]
         voltage_points = []
         current_points = []
         soc_points = []
-        for ts, v, a, soc in points:
+        temp_points = []
+        for row in points:
+            ts, v, a, soc = row[0], row[1], row[2], row[3]
+            t = row[4] if len(row) > 4 else None
             x = (ts - start_ts) / 3600.0
             voltage_points.append((x, v))
             current_points.append((x, abs(a)))
             soc_points.append((x, soc))
+            if t is not None:
+                temp_points.append((x, float(t)))
 
         self.history_voltage.set_points(voltage_points)
         self.history_current.set_points(current_points, include_zero=True)
         self.history_soc.set_points(soc_points)
+        self.history_temp.set_points(temp_points)
 
     def update_cells(self, cells: List[float]):
         self.cells_series.clear()
@@ -315,6 +339,10 @@ class BatteryDetailDialog(QtWidgets.QDialog):
 
         bar_set = QtCharts.QBarSet("Cells")
         bar_set.setColor(QtGui.QColor(62, 189, 126))
+        try:
+            bar_set.setLabelColor(QtGui.QColor(245, 245, 245))
+        except Exception:
+            pass
         for v in cells:
             bar_set.append(v)
         self.cells_series.append(bar_set)
@@ -324,9 +352,8 @@ class BatteryDetailDialog(QtWidgets.QDialog):
         self.cells_axis_y.setRange(min(cells) * 0.98, max(cells) * 1.02)
 
     def update_temps(self, temps: List[float]):
-        self.temp_list.clear()
         if not temps:
-            self.temp_list.addItem("--")
+            self.temp_summary.setText("Temperature sensors: --")
             return
-        for idx, t in enumerate(temps, start=1):
-            self.temp_list.addItem(f"Sensor {idx}: {t:.1f} C")
+        temp_str = " / ".join(f"{t:.1f} C" for t in temps)
+        self.temp_summary.setText(f"Temperature sensors: {temp_str}")

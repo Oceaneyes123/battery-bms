@@ -1,3 +1,6 @@
+import ctypes
+import os
+import sys
 import time
 from typing import Dict, Any, List, Optional
 
@@ -28,6 +31,10 @@ class MainWindow(QtWidgets.QMainWindow):
         self.worker = None
         self.tray = None
         self._status_flash_token = 0
+        self._alert_mp3_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "audio", "alert.mp3"))
+        self._mci_alias = "bms_alert"
+        self._mci_ready = False
+        self._init_alert_sound()
 
         central = QtWidgets.QWidget()
         self.setCentralWidget(central)
@@ -70,6 +77,38 @@ class MainWindow(QtWidgets.QMainWindow):
         self._apply_style()
         self._init_tray()
         self.start_worker()
+
+    def _init_alert_sound(self):
+        if sys.platform != "win32":
+            return
+        if not os.path.exists(self._alert_mp3_path):
+            return
+        try:
+            winmm = ctypes.WinDLL("winmm")
+            mci_send = winmm.mciSendStringW
+            mci_send.argtypes = [ctypes.c_wchar_p, ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p]
+            mci_send.restype = ctypes.c_uint
+            self._mci_send = mci_send
+        except Exception:
+            return
+
+        self._mci_ready = self._mci_cmd(f'open "{self._alert_mp3_path}" type mpegvideo alias {self._mci_alias}')
+
+    def _play_alert_sound(self):
+        if not getattr(self, "_mci_ready", False):
+            QtWidgets.QApplication.beep()
+            return
+        try:
+            self._mci_cmd(f"stop {self._mci_alias}")
+            self._mci_cmd(f"seek {self._mci_alias} to start")
+            self._mci_cmd(f"play {self._mci_alias}")
+        except Exception:
+            QtWidgets.QApplication.beep()
+
+    def _mci_cmd(self, cmd: str) -> bool:
+        buf = ctypes.create_unicode_buffer(256)
+        err = self._mci_send(cmd, buf, 256, None)
+        return int(err) == 0
 
     def _apply_style(self):
         font = QtGui.QFont("Bahnschrift")
@@ -261,20 +300,6 @@ class MainWindow(QtWidgets.QMainWindow):
             QAbstractSpinBox::up-button:pressed, QAbstractSpinBox::down-button:pressed {
                 background: rgba(255, 255, 255, 0.12);
             }
-            QAbstractSpinBox::up-arrow {
-                width: 0px;
-                height: 0px;
-                border-left: 5px solid transparent;
-                border-right: 5px solid transparent;
-                border-bottom: 7px solid rgba(245, 245, 245, 0.9);
-            }
-            QAbstractSpinBox::down-arrow {
-                width: 0px;
-                height: 0px;
-                border-left: 5px solid transparent;
-                border-right: 5px solid transparent;
-                border-top: 7px solid rgba(245, 245, 245, 0.9);
-            }
             QGroupBox {
                 margin-top: 12px;
                 padding: 10px;
@@ -368,6 +393,11 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def closeEvent(self, event):
         self.stop_worker()
+        if getattr(self, "_mci_ready", False):
+            try:
+                self._mci_cmd(f"close {self._mci_alias}")
+            except Exception:
+                pass
         super().closeEvent(event)
 
     def _reflow_cards(self):
@@ -450,7 +480,11 @@ class MainWindow(QtWidgets.QMainWindow):
         if not history:
             history = BatteryHistory(max_hours=8.0)
             self.histories[batt_name] = history
-        history.add(time.time(), data["pack_v"], data["pack_a"], data["soc"])
+        temp_c = None
+        temps = data.get("temps_c") or []
+        if temps:
+            temp_c = max(temps)
+        history.add(time.time(), data["pack_v"], data["pack_a"], data["soc"], temp_c=temp_c)
 
     def _update_detail_dialog(self, batt_name: str, data: Dict[str, Any]):
         dialog = self.detail_dialogs.get(batt_name)
@@ -513,6 +547,7 @@ class MainWindow(QtWidgets.QMainWindow):
                 self._notify(batt_name, f"High voltage: {pack_v:.2f} V")
 
     def _notify(self, title: str, message: str):
+        self._play_alert_sound()
         if self.tray:
             self.tray.showMessage(title, message)
         else:

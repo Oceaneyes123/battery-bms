@@ -1,6 +1,6 @@
 from PySide6 import QtCore, QtWidgets
 
-from app_settings import Settings, parse_name_filters, format_name_filters
+from app_settings import Settings
 
 
 class SettingsDialog(QtWidgets.QDialog):
@@ -41,10 +41,6 @@ class SettingsDialog(QtWidgets.QDialog):
         self.scan_spin.setValue(self.settings.scan_seconds)
         self.scan_spin.setSuffix(" s")
 
-        self.filter_edit = QtWidgets.QLineEdit()
-        self.filter_edit.setText(format_name_filters(self.settings.name_filters))
-        self.filter_edit.setPlaceholderText("e.g. DP04, 100A")
-
         self.frame_spin = QtWidgets.QDoubleSpinBox()
         self.frame_spin.setRange(0.1, 5.0)
         self.frame_spin.setSingleStep(0.1)
@@ -58,7 +54,6 @@ class SettingsDialog(QtWidgets.QDialog):
         self.poll_spin.setSuffix(" s")
 
         form.addRow("Scan duration", self.scan_spin)
-        form.addRow("Name filters", self.filter_edit)
         form.addRow("Frame interval", self.frame_spin)
         form.addRow("Poll interval", self.poll_spin)
 
@@ -77,6 +72,5 @@ class SettingsDialog(QtWidgets.QDialog):
 
     def apply_to(self, settings: Settings):
         settings.scan_seconds = int(self.scan_spin.value())
-        settings.name_filters = parse_name_filters(self.filter_edit.text())
         settings.frame_interval_s = float(self.frame_spin.value())
         settings.poll_interval_s = float(self.poll_spin.value())

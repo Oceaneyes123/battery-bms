@@ -21,12 +21,12 @@ class Settings:
 class BatteryThresholds:
     temp_max_enabled: bool = False
     temp_max_c: float = 60.0
-    soc_min_enabled: bool = False
-    soc_min_pct: float = 20.0
-    volt_min_enabled: bool = False
-    volt_min_v: float = 11.0
-    volt_max_enabled: bool = False
-    volt_max_v: float = 14.6
+    soc_min_enabled: bool = True
+    soc_min_pct: float = 50.0
+    volt_min_enabled: bool = True
+    volt_min_v: float = 12.9
+    volt_max_enabled: bool = True
+    volt_max_v: float = 13.8
 
 
 def parse_name_filters(text: str) -> List[str]:
